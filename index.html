@@ -1,0 +1,928 @@
+```html
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulador 3D Espuma Weaire-Phelan</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Fuente Inter -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Three.js r128 y OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      margin: 0;
+      overflow: hidden;
+      background-color: #060b14;
+      color: #f8fafc;
+      user-select: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 0;
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      background: #1e293b;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #38bdf8;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+      transition: transform 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+  <!-- Lienzo 3D -->
+  <div id="canvas-container"></div>
+
+  <!-- Cabecera informativa superior izquierda -->
+  <header class="fixed top-4 left-4 z-10 max-w-sm pointer-events-none">
+    <div class="bg-slate-900/85 backdrop-blur-md border border-slate-700/70 rounded-2xl p-4 shadow-2xl pointer-events-auto">
+      <div class="flex items-center gap-2.5 flex-wrap">
+        <div class="w-3 h-3 rounded-full bg-sky-400 animate-pulse"></div>
+        <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">
+          Espuma Weaire-Phelan
+        </h1>
+        <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-sky-950 text-sky-300 border border-sky-500/30">
+          Superficie Mínima (1993)
+        </span>
+      </div>
+      <p class="text-xs text-slate-300 mt-1.5 leading-relaxed">
+        Supera la conjetura de Kelvin en un <strong>0,3 % menos de área superficial</strong> combinando <strong>2 dodecaedros irregulares</strong> (12 caras) y <strong>6 tetrakaidecaedros</strong> (14 caras) de igual volumen en una celda cúbica.
+      </p>
+    </div>
+  </header>
+
+  <!-- Botón de controles en móviles -->
+  <button
+    id="toggle-ui-btn"
+    class="fixed top-4 right-4 z-20 sm:hidden bg-slate-900/90 backdrop-blur-md border border-slate-700 text-slate-100 p-3 rounded-xl shadow-lg text-xs font-semibold flex items-center gap-1.5"
+  >
+    <span>Controles</span>
+    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+    </svg>
+  </button>
+
+  <!-- Panel lateral de controles -->
+  <aside
+    id="controls-panel"
+    class="fixed top-16 sm:top-4 right-4 z-10 w-80 max-w-[calc(100vw-2rem)] max-h-[calc(100vh-5rem)] overflow-y-auto custom-scroll bg-slate-900/85 backdrop-blur-md border border-slate-700/70 rounded-2xl p-4 shadow-2xl transition-all duration-200 hidden sm:block"
+  >
+    <!-- Selector de modo de visualización -->
+    <div class="mb-4">
+      <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+        Modo Estructural
+      </label>
+      <div class="grid grid-cols-1 gap-1.5 bg-slate-950/70 p-1.5 rounded-xl border border-slate-800">
+        <button
+          data-mode="unit"
+          class="mode-btn py-2 px-3 rounded-lg text-xs font-semibold text-left transition-all bg-sky-600 text-white shadow flex items-center justify-between"
+        >
+          <span>Celda Unitaria (8 celdas)</span>
+          <span class="text-[10px] opacity-80 font-mono">2 + 6</span>
+        </button>
+        <button
+          data-mode="extended"
+          class="mode-btn py-2 px-3 rounded-lg text-xs font-medium text-left text-slate-300 hover:text-white transition-all flex items-center justify-between"
+        >
+          <span>Bloque Extendido (2×2×2)</span>
+          <span class="text-[10px] opacity-70 font-mono">64 celdas</span>
+        </button>
+        <button
+          data-mode="etfe"
+          class="mode-btn py-2 px-3 rounded-lg text-xs font-medium text-left text-slate-300 hover:text-white transition-all flex items-center justify-between"
+        >
+          <span>Solo Aristas (Malla ETFE / Cubo Agua)</span>
+          <span class="text-[10px] opacity-70 font-mono">Barras</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Deslizador de Vista Explosiva -->
+    <div class="mb-4 bg-slate-950/50 p-3 rounded-xl border border-slate-800/80">
+      <div class="flex justify-between items-center mb-1.5">
+        <label for="explosion-slider" class="text-xs font-semibold text-slate-200">
+          Vista Explosiva
+        </label>
+        <span id="explosion-value" class="text-xs font-mono font-semibold text-sky-400">0%</span>
+      </div>
+      <input
+        id="explosion-slider"
+        type="range"
+        min="0"
+        max="100"
+        value="0"
+        class="w-full"
+      />
+      <p class="text-[11px] text-slate-400 mt-1.5">
+        Separa radialmente los 2 piritoedros y los 6 tetrakaidecaedros para inspeccionar su encaje perfecto.
+      </p>
+    </div>
+
+    <!-- Interruptores de visualización -->
+    <div class="mb-4 space-y-2">
+      <span class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">
+        Celdas y Apariencia
+      </span>
+
+      <label class="flex items-center justify-between p-2 rounded-xl bg-slate-800/40 hover:bg-slate-800/70 cursor-pointer transition">
+        <span class="flex items-center gap-2 text-xs font-medium text-slate-200">
+          <span id="legend-dodec" class="w-3 h-3 rounded-sm bg-amber-400 border border-amber-200"></span>
+          Dodecaedros irregulares (12 caras)
+        </span>
+        <input id="toggle-dodec" type="checkbox" checked class="w-4 h-4 accent-amber-400 rounded cursor-pointer" />
+      </label>
+
+      <label class="flex items-center justify-between p-2 rounded-xl bg-slate-800/40 hover:bg-slate-800/70 cursor-pointer transition">
+        <span class="flex items-center gap-2 text-xs font-medium text-slate-200">
+          <span id="legend-tetra" class="w-3 h-3 rounded-sm bg-cyan-400 border border-cyan-200"></span>
+          Tetrakaidecaedros (14 caras)
+        </span>
+        <input id="toggle-tetra" type="checkbox" checked class="w-4 h-4 accent-cyan-400 rounded cursor-pointer" />
+      </label>
+
+      <label class="flex items-center justify-between p-2 rounded-xl bg-slate-800/40 hover:bg-slate-800/70 cursor-pointer transition">
+        <span class="flex items-center gap-2 text-xs font-medium text-slate-200">
+          <span class="w-3 h-3 rounded-full bg-indigo-400"></span>
+          Diferenciar por colores (2 vs 6)
+        </span>
+        <input id="toggle-color-code" type="checkbox" checked class="w-4 h-4 accent-indigo-400 rounded cursor-pointer" />
+      </label>
+
+      <label class="flex items-center justify-between p-2 rounded-xl bg-slate-800/40 hover:bg-slate-800/70 cursor-pointer transition">
+        <span class="flex items-center gap-2 text-xs font-medium text-slate-200">
+          <span class="w-3 h-3 rounded-sm border border-slate-300 bg-slate-600/40"></span>
+          Caras semitransparentes
+        </span>
+        <input id="toggle-faces" type="checkbox" checked class="w-4 h-4 accent-sky-400 rounded cursor-pointer" />
+      </label>
+
+      <label class="flex items-center justify-between p-2 rounded-xl bg-slate-800/40 hover:bg-slate-800/70 cursor-pointer transition">
+        <span class="flex items-center gap-2 text-xs font-medium text-slate-200">
+          <span class="w-3 h-3 rounded-sm border border-dashed border-slate-500"></span>
+          Caja periódica cúbica (A15)
+        </span>
+        <input id="toggle-box" type="checkbox" checked class="w-4 h-4 accent-slate-400 rounded cursor-pointer" />
+      </label>
+    </div>
+
+    <!-- Botones de cámara -->
+    <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800">
+      <button
+        id="auto-rotate-btn"
+        class="py-2 px-3 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 transition flex items-center justify-center gap-1.5"
+      >
+        <span id="rotate-indicator" class="w-2 h-2 rounded-full bg-sky-400"></span>
+        <span>Auto-rotar</span>
+      </button>
+      <button
+        id="reset-camera-btn"
+        class="py-2 px-3 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
+      >
+        Centrar vista
+      </button>
+    </div>
+  </aside>
+
+  <!-- Panel inferior de datos geométricos -->
+  <footer class="fixed bottom-4 left-4 right-4 sm:right-auto z-10 pointer-events-none">
+    <div class="bg-slate-900/85 backdrop-blur-md border border-slate-700/70 rounded-2xl px-4 py-3 shadow-2xl pointer-events-auto">
+      <div class="grid grid-cols-4 gap-3 sm:gap-6 text-center">
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-amber-400">Piritoedros (12)</div>
+          <div id="stat-dodec" class="text-sm sm:text-base font-bold text-amber-300 font-mono">2</div>
+        </div>
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-cyan-400">Tetrakai. (14)</div>
+          <div id="stat-tetra" class="text-sm sm:text-base font-bold text-cyan-300 font-mono">6</div>
+        </div>
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-emerald-400">Proporción</div>
+          <div id="stat-ratio" class="text-sm sm:text-base font-bold text-emerald-300 font-mono">2 : 6 (1:3)</div>
+        </div>
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-slate-400">Volumen Celda</div>
+          <div class="text-sm sm:text-base font-bold text-white font-mono">100% Igual</div>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    /**
+     * SIMULADOR 3D DE LA ESTRUCTURA DE ESPUMA WEAIRE-PHELAN
+     *
+     * Construcción matemática exacta mediante teselación de Voronoi de la red cristalográfica A15 (Pm-3n):
+     * En una celda cúbica periódica de periodo L = 2 (coordenadas en [-1, 1]^3):
+     *  - 2 sitios tipo I (centros de dodecaedros irregulares / piritoedros de 12 caras pentagonales):
+     *      (0, 0, 0) y (1, 1, 1) [módulo 2]
+     *  - 6 sitios tipo II (centros de tetrakaidecaedros de 14 caras: 12 pentágonos + 2 hexágonos):
+     *      (1, 0.5, 0), (1, 1.5, 0), (0, 1, 0.5), (0, 1, 1.5), (0.5, 0, 1), (1.5, 0, 1) [módulo 2]
+     *
+     * Al calcular el poliedro de Voronoi exacto de cada sitio recortando un cubo inicial por los
+     * planos bisectoriales de todos los sitios vecinos periódicos, obtenemos las caras pentagonales y
+     * hexagonales exactas de ambos poliedros con volumen idéntico.
+     */
+
+    let scene, camera, renderer, controls;
+    let foamGroup, boxHelper;
+    let cellEntries = []; // { group, type, baseCenter, faceMesh, edgeLines, strutGroup }
+
+    let currentMode = 'unit'; // 'unit' | 'extended' | 'etfe'
+    let explosionFactor = 0;
+    let isAutoRotating = true;
+
+    const state = {
+      showDodec: true,
+      showTetra: true,
+      colorCode: true,
+      showFaces: true,
+      showBox: true
+    };
+
+    // Materiales compartidos
+    const mats = {
+      dodecFaceColor: new THREE.MeshPhysicalMaterial({
+        color: 0xf59e0b,
+        emissive: 0x451a03,
+        roughness: 0.2,
+        metalness: 0.05,
+        transparent: true,
+        opacity: 0.42,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      }),
+      tetraFaceColor: new THREE.MeshPhysicalMaterial({
+        color: 0x06b6d4,
+        emissive: 0x083344,
+        roughness: 0.2,
+        metalness: 0.05,
+        transparent: true,
+        opacity: 0.36,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      }),
+      uniformFace: new THREE.MeshPhysicalMaterial({
+        color: 0x7dd3fc,
+        emissive: 0x0c4a6e,
+        roughness: 0.15,
+        metalness: 0.1,
+        transparent: true,
+        opacity: 0.32,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      }),
+      dodecEdgeColor: new THREE.LineBasicMaterial({
+        color: 0xfcd34d,
+        transparent: true,
+        opacity: 0.95
+      }),
+      tetraEdgeColor: new THREE.LineBasicMaterial({
+        color: 0x67e8f9,
+        transparent: true,
+        opacity: 0.9
+      }),
+      uniformEdge: new THREE.LineBasicMaterial({
+        color: 0xe0f2fe,
+        transparent: true,
+        opacity: 0.9
+      }),
+      strutDodec: new THREE.MeshStandardMaterial({
+        color: 0xfbbf24,
+        roughness: 0.3,
+        metalness: 0.7
+      }),
+      strutTetra: new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        roughness: 0.3,
+        metalness: 0.7
+      }),
+      strutUniform: new THREE.MeshStandardMaterial({
+        color: 0xe2e8f0,
+        roughness: 0.25,
+        metalness: 0.8
+      })
+    };
+
+    /**
+     * Genera los 8 sitios base de la red A15 en un cubo de lado L = 2 (coordenadas [-1, 1])
+     */
+    function getA15UnitSites() {
+      // Coordenadas en [0, 2) desplazadas a [-1, 1)
+      const rawSites = [
+        // 2 Dodecaedros irregulares (Piritoedros, 12 caras pentagonales)
+        { pos: new THREE.Vector3(-0.5, -0.5, -0.5), type: 'dodec' },
+        { pos: new THREE.Vector3(0.5, 0.5, 0.5), type: 'dodec' },
+
+        // 6 Tetrakaidecaedros (14 caras: 12 pentágonos + 2 hexágonos)
+        { pos: new THREE.Vector3(0.5, 0.0, -0.5), type: 'tetra' },
+        { pos: new THREE.Vector3(0.5, -1.0, -0.5), type: 'tetra' },
+        { pos: new THREE.Vector3(-0.5, 0.5, 0.0), type: 'tetra' },
+        { pos: new THREE.Vector3(-0.5, 0.5, -1.0), type: 'tetra' },
+        { pos: new THREE.Vector3(0.0, -0.5, 0.5), type: 'tetra' },
+        { pos: new THREE.Vector3(-1.0, -0.5, 0.5), type: 'tetra' }
+      ];
+      return rawSites;
+    }
+
+    /**
+     * Recorta un polígono convexo 3D mediante un semiespacio definido por (punto, normal hacia fuera)
+     */
+    function clipPolygonByPlane(poly, planePoint, planeNormal) {
+      const EPS = 1e-6;
+      const result = [];
+      if (poly.length === 0) return result;
+
+      for (let i = 0; i < poly.length; i++) {
+        const curr = poly[i];
+        const next = poly[(i + 1) % poly.length];
+
+        const dCurr = planeNormal.dot(new THREE.Vector3().subVectors(curr, planePoint));
+        const dNext = planeNormal.dot(new THREE.Vector3().subVectors(next, planePoint));
+
+        const currInside = dCurr <= EPS;
+        const nextInside = dNext <= EPS;
+
+        if (currInside && nextInside) {
+          result.push(next.clone());
+        } else if (currInside && !nextInside) {
+          const t = dCurr / (dCurr - dNext);
+          result.push(new THREE.Vector3().lerpVectors(curr, next, t));
+        } else if (!currInside && nextInside) {
+          const t = dCurr / (dCurr - dNext);
+          result.push(new THREE.Vector3().lerpVectors(curr, next, t));
+          result.push(next.clone());
+        }
+      }
+      return result;
+    }
+
+    /**
+     * Construye el poliedro de Voronoi exacto alrededor de un sitio S dado un conjunto de vecinos N_i
+     * Devuelve la lista de caras (cada cara es un array ordenado de vértices en coordenadas locales respecto a S)
+     */
+    function computeVoronoiCellFaces(sitePos, neighborPositions) {
+      // Iniciamos con una caja suficientemente grande centrada en sitePos
+      const R = 1.6;
+      const c = sitePos;
+      let faces = [
+        // +X
+        [
+          new THREE.Vector3(c.x + R, c.y - R, c.z - R),
+          new THREE.Vector3(c.x + R, c.y + R, c.z - R),
+          new THREE.Vector3(c.x + R, c.y + R, c.z + R),
+          new THREE.Vector3(c.x + R, c.y - R, c.z + R)
+        ],
+        // -X
+        [
+          new THREE.Vector3(c.x - R, c.y - R, c.z + R),
+          new THREE.Vector3(c.x - R, c.y + R, c.z + R),
+          new THREE.Vector3(c.x - R, c.y + R, c.z - R),
+          new THREE.Vector3(c.x - R, c.y - R, c.z - R)
+        ],
+        // +Y
+        [
+          new THREE.Vector3(c.x - R, c.y + R, c.z - R),
+          new THREE.Vector3(c.x - R, c.y + R, c.z + R),
+          new THREE.Vector3(c.x + R, c.y + R, c.z + R),
+          new THREE.Vector3(c.x + R, c.y + R, c.z - R)
+        ],
+        // -Y
+        [
+          new THREE.Vector3(c.x - R, c.y - R, c.z + R),
+          new THREE.Vector3(c.x - R, c.y - R, c.z - R),
+          new THREE.Vector3(c.x + R, c.y - R, c.z - R),
+          new THREE.Vector3(c.x + R, c.y - R, c.z + R)
+        ],
+        // +Z
+        [
+          new THREE.Vector3(c.x - R, c.y - R, c.z + R),
+          new THREE.Vector3(c.x + R, c.y - R, c.z + R),
+          new THREE.Vector3(c.x + R, c.y + R, c.z + R),
+          new THREE.Vector3(c.x - R, c.y + R, c.z + R)
+        ],
+        // -Z
+        [
+          new THREE.Vector3(c.x + R, c.y - R, c.z - R),
+          new THREE.Vector3(c.x - R, c.y - R, c.z - R),
+          new THREE.Vector3(c.x - R, c.y + R, c.z - R),
+          new THREE.Vector3(c.x + R, c.y + R, c.z - R)
+        ]
+      ];
+
+      const EPS = 1e-5;
+
+      for (const nPos of neighborPositions) {
+        const diff = new THREE.Vector3().subVectors(nPos, sitePos);
+        const dist = diff.length();
+        if (dist < EPS || dist > 2.6) continue;
+
+        const normal = diff.clone().divideScalar(dist);
+        const midPoint = new THREE.Vector3().addVectors(sitePos, nPos).multiplyScalar(0.5);
+
+        const newFaces = [];
+        const capPoints = [];
+
+        for (const face of faces) {
+          // Recortar cada cara existente
+          const clipped = clipPolygonByPlane(face, midPoint, normal);
+          if (clipped.length >= 3) {
+            newFaces.push(clipped);
+          }
+
+          // Recoger puntos de intersección que caen sobre el nuevo plano de corte
+          for (let i = 0; i < face.length; i++) {
+            const p1 = face[i];
+            const p2 = face[(i + 1) % face.length];
+            const d1 = normal.dot(new THREE.Vector3().subVectors(p1, midPoint));
+            const d2 = normal.dot(new THREE.Vector3().subVectors(p2, midPoint));
+
+            if (Math.abs(d1) <= EPS) {
+              capPoints.push(p1.clone());
+            }
+            if ((d1 < -EPS && d2 > EPS) || (d1 > EPS && d2 < -EPS)) {
+              const t = d1 / (d1 - d2);
+              capPoints.push(new THREE.Vector3().lerpVectors(p1, p2, t));
+            }
+          }
+        }
+
+        // Eliminar puntos duplicados en la nueva cara de corte
+        const uniqueCap = [];
+        for (const pt of capPoints) {
+          if (!uniqueCap.some(u => u.distanceToSquared(pt) < 1e-7)) {
+            uniqueCap.push(pt);
+          }
+        }
+
+        // Ordenar los vértices de la nueva cara en sentido antihorario alrededor de 'normal'
+        if (uniqueCap.length >= 3) {
+          const centroid = new THREE.Vector3();
+          uniqueCap.forEach(p => centroid.add(p));
+          centroid.divideScalar(uniqueCap.length);
+
+          const refDir = new THREE.Vector3().subVectors(uniqueCap[0], centroid).normalize();
+          const tanDir = new THREE.Vector3().crossVectors(normal, refDir).normalize();
+
+          uniqueCap.sort((a, b) => {
+            const va = new THREE.Vector3().subVectors(a, centroid);
+            const vb = new THREE.Vector3().subVectors(b, centroid);
+            const angA = Math.atan2(va.dot(tanDir), va.dot(refDir));
+            const angB = Math.atan2(vb.dot(tanDir), vb.dot(refDir));
+            return angA - angB;
+          });
+
+          newFaces.push(uniqueCap);
+        }
+
+        faces = newFaces;
+      }
+
+      // Convertir vértices a coordenadas locales respecto al centro de la celda
+      return faces.map(face => face.map(v => v.clone().sub(sitePos)));
+    }
+
+    /**
+     * Construye los objetos 3D (caras, aristas y barras tubulares) a partir de las caras locales
+     */
+    function createCellVisuals(localFaces, type, sitePos, buildStruts) {
+      const group = new THREE.Group();
+      group.position.copy(sitePos);
+
+      const triPositions = [];
+      const linePositions = [];
+      const edgeMap = new Map();
+
+      for (const face of localFaces) {
+        if (face.length < 3) continue;
+
+        // Triangulación en abanico de cada pentágono o hexágono
+        for (let i = 1; i < face.length - 1; i++) {
+          triPositions.push(
+            face[0].x, face[0].y, face[0].z,
+            face[i].x, face[i].y, face[i].z,
+            face[i + 1].x, face[i + 1].y, face[i + 1].z
+          );
+        }
+
+        // Aristas del polígono
+        for (let i = 0; i < face.length; i++) {
+          const a = face[i];
+          const b = face[(i + 1) % face.length];
+          linePositions.push(a.x, a.y, a.z, b.x, b.y, b.z);
+
+          if (buildStruts) {
+            const keyA = `${a.x.toFixed(3)},${a.y.toFixed(3)},${a.z.toFixed(3)}`;
+            const keyB = `${b.x.toFixed(3)},${b.y.toFixed(3)},${b.z.toFixed(3)}`;
+            const edgeKey = keyA < keyB ? `${keyA}|${keyB}` : `${keyB}|${keyA}`;
+            if (!edgeMap.has(edgeKey)) {
+              edgeMap.set(edgeKey, [a, b]);
+            }
+          }
+        }
+      }
+
+      // Malla de caras
+      const faceGeo = new THREE.BufferGeometry();
+      faceGeo.setAttribute('position', new THREE.Float32BufferAttribute(triPositions, 3));
+      faceGeo.computeVertexNormals();
+
+      const faceMesh = new THREE.Mesh(faceGeo, getFaceMaterial(type));
+      group.add(faceMesh);
+
+      // Líneas de contorno
+      const edgeGeo = new THREE.BufferGeometry();
+      edgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePositions, 3));
+      const edgeLines = new THREE.LineSegments(edgeGeo, getEdgeMaterial(type));
+      group.add(edgeLines);
+
+      // Barras tubulares (para modo Malla ETFE / Cubo de Agua)
+      const strutGroup = new THREE.Group();
+      if (buildStruts) {
+        const strutMat = getStrutMaterial(type);
+        const radius = 0.024;
+        const jointGeo = new THREE.SphereGeometry(radius * 1.35, 8, 8);
+        const jointSet = new Set();
+
+        edgeMap.forEach(([p1, p2]) => {
+          const dir = new THREE.Vector3().subVectors(p2, p1);
+          const len = dir.length();
+          if (len < 1e-4) return;
+          const cylGeo = new THREE.CylinderGeometry(radius, radius, len, 8, 1);
+          const cyl = new THREE.Mesh(cylGeo, strutMat);
+          cyl.position.copy(p1).add(p2).multiplyScalar(0.5);
+          cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+          strutGroup.add(cyl);
+
+          [p1, p2].forEach(pt => {
+            const k = `${pt.x.toFixed(3)},${pt.y.toFixed(3)},${pt.z.toFixed(3)}`;
+            if (!jointSet.has(k)) {
+              jointSet.add(k);
+              const sphere = new THREE.Mesh(jointGeo, strutMat);
+              sphere.position.copy(pt);
+              strutGroup.add(sphere);
+            }
+          });
+        });
+      }
+      group.add(strutGroup);
+
+      return {
+        group,
+        type,
+        baseCenter: sitePos.clone(),
+        faceMesh,
+        edgeLines,
+        strutGroup
+      };
+    }
+
+    function getFaceMaterial(type) {
+      if (!state.colorCode) return mats.uniformFace;
+      return type === 'dodec' ? mats.dodecFaceColor : mats.tetraFaceColor;
+    }
+
+    function getEdgeMaterial(type) {
+      if (!state.colorCode) return mats.uniformEdge;
+      return type === 'dodec' ? mats.dodecEdgeColor : mats.tetraEdgeColor;
+    }
+
+    function getStrutMaterial(type) {
+      if (!state.colorCode) return mats.strutUniform;
+      return type === 'dodec' ? mats.strutDodec : mats.strutTetra;
+    }
+
+    /**
+     * Genera la estructura Weaire-Phelan según el modo activo
+     */
+    function buildWeairePhelan(mode) {
+      while (foamGroup.children.length > 0) {
+        foamGroup.remove(foamGroup.children[0]);
+      }
+      cellEntries = [];
+
+      const baseSites = getA15UnitSites();
+
+      // Generar nube periódica de vecinos en [-3, 3]^3 para recortar con exactitud
+      const allNeighbors = [];
+      for (let ix = -2; ix <= 2; ix++) {
+        for (let iy = -2; iy <= 2; iy++) {
+          for (let iz = -2; iz <= 2; iz++) {
+            const shift = new THREE.Vector3(ix * 2, iy * 2, iz * 2);
+            for (const s of baseSites) {
+              allNeighbors.push(s.pos.clone().add(shift));
+            }
+          }
+        }
+      }
+
+      // Precalcular las 8 celdas prototipo (2 piritoedros + 6 tetrakaidecaedros)
+      const prototypes = baseSites.map(site => ({
+        type: site.type,
+        basePos: site.pos.clone(),
+        faces: computeVoronoiCellFaces(site.pos, allNeighbors)
+      }));
+
+      // Definir repeticiones según modo
+      const offsets = [];
+      if (mode === 'extended') {
+        for (let dx of [-1, 1]) {
+          for (let dy of [-1, 1]) {
+            for (let dz of [-1, 1]) {
+              offsets.push(new THREE.Vector3(dx, dy, dz));
+            }
+          }
+        }
+      } else {
+        offsets.push(new THREE.Vector3(0, 0, 0));
+      }
+
+      const buildStruts = mode === 'etfe';
+      let dodecCount = 0;
+      let tetraCount = 0;
+
+      for (const off of offsets) {
+        for (const proto of prototypes) {
+          const worldPos = proto.basePos.clone().add(off);
+          const entry = createCellVisuals(proto.faces, proto.type, worldPos, buildStruts);
+          foamGroup.add(entry.group);
+          cellEntries.push(entry);
+
+          if (proto.type === 'dodec') dodecCount++;
+          else tetraCount++;
+        }
+      }
+
+      // Actualizar caja periódica A15
+      if (boxHelper) {
+        foamGroup.remove(boxHelper);
+      }
+      const boxSize = mode === 'extended' ? 4.0 : 2.0;
+      const boxGeo = new THREE.BoxGeometry(boxSize, boxSize, boxSize);
+      const boxEdges = new THREE.EdgesGeometry(boxGeo);
+      boxHelper = new THREE.LineSegments(
+        boxEdges,
+        new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.55 })
+      );
+      // Ajustar centro visual de la celda unitaria
+      if (mode !== 'extended') {
+        boxHelper.position.set(-0.25, -0.25, -0.25);
+      }
+      boxHelper.visible = state.showBox;
+      foamGroup.add(boxHelper);
+
+      // Aplicar estado visual y explosión
+      applyVisualState();
+      updateExplosion(explosionFactor);
+
+      // Actualizar estadísticas
+      document.getElementById('stat-dodec').textContent = dodecCount;
+      document.getElementById('stat-tetra').textContent = tetraCount;
+      document.getElementById('stat-ratio').textContent = `${dodecCount} : ${tetraCount} (1:3)`;
+    }
+
+    /**
+     * Aplica visibilidad, colores y modo solo-aristas a todas las celdas
+     */
+    function applyVisualState() {
+      const isEtfeOnly = currentMode === 'etfe';
+
+      cellEntries.forEach(entry => {
+        const typeVisible = entry.type === 'dodec' ? state.showDodec : state.showTetra;
+        entry.group.visible = typeVisible;
+
+        entry.faceMesh.material = getFaceMaterial(entry.type);
+        entry.edgeLines.material = getEdgeMaterial(entry.type);
+
+        entry.faceMesh.visible = !isEtfeOnly && state.showFaces;
+        entry.edgeLines.visible = !isEtfeOnly;
+        entry.strutGroup.visible = isEtfeOnly;
+
+        if (isEtfeOnly) {
+          const sMat = getStrutMaterial(entry.type);
+          entry.strutGroup.children.forEach(child => {
+            child.material = sMat;
+          });
+        }
+      });
+
+      if (boxHelper) {
+        boxHelper.visible = state.showBox;
+      }
+    }
+
+    /**
+     * Separa radialmente las celdas en la vista explosiva
+     */
+    function updateExplosion(percent) {
+      explosionFactor = percent;
+      const factor = (percent / 100) * 1.1;
+      const centerRef = currentMode === 'extended'
+        ? new THREE.Vector3(0, 0, 0)
+        : new THREE.Vector3(-0.25, -0.25, -0.25);
+
+      cellEntries.forEach(entry => {
+        const radial = entry.baseCenter.clone().sub(centerRef);
+        const newPos = entry.baseCenter.clone().addScaledVector(radial, factor);
+        entry.group.position.copy(newPos);
+      });
+    }
+
+    /**
+     * Inicializa la escena Three.js
+     */
+    function initScene() {
+      const container = document.getElementById('canvas-container');
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x060b14);
+      scene.fog = new THREE.FogExp2(0x060b14, 0.032);
+
+      camera = new THREE.PerspectiveCamera(
+        45,
+        window.innerWidth / window.innerHeight,
+        0.1,
+        100
+      );
+      camera.position.set(3.8, 3.1, 4.4);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.autoRotate = isAutoRotating;
+      controls.autoRotateSpeed = 1.1;
+      controls.minDistance = 1.8;
+      controls.maxDistance = 22.0;
+      controls.target.set(-0.25, -0.25, -0.25);
+
+      // Luces
+      scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+
+      const light1 = new THREE.DirectionalLight(0x38bdf8, 0.85);
+      light1.position.set(7, 10, 8);
+      scene.add(light1);
+
+      const light2 = new THREE.DirectionalLight(0xfbbf24, 0.75);
+      light2.position.set(-8, -5, -7);
+      scene.add(light2);
+
+      const rim = new THREE.PointLight(0xffffff, 0.55);
+      rim.position.set(0, 8, -8);
+      scene.add(rim);
+
+      foamGroup = new THREE.Group();
+      scene.add(foamGroup);
+
+      buildWeairePhelan(currentMode);
+    }
+
+    /**
+     * Configura todos los eventos de interfaz
+     */
+    function setupUI() {
+      // Menú colapsable en móvil
+      const toggleUiBtn = document.getElementById('toggle-ui-btn');
+      const controlsPanel = document.getElementById('controls-panel');
+      toggleUiBtn.addEventListener('click', () => {
+        controlsPanel.classList.toggle('hidden');
+      });
+
+      // Selector de modo
+      const modeBtns = document.querySelectorAll('.mode-btn');
+      modeBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          modeBtns.forEach(b => {
+            b.classList.remove('bg-sky-600', 'text-white', 'shadow', 'font-semibold');
+            b.classList.add('text-slate-300', 'font-medium');
+          });
+          btn.classList.add('bg-sky-600', 'text-white', 'shadow', 'font-semibold');
+          btn.classList.remove('text-slate-300', 'font-medium');
+
+          currentMode = btn.dataset.mode;
+          buildWeairePhelan(currentMode);
+
+          if (currentMode === 'extended') {
+            controls.target.set(0, 0, 0);
+            camera.position.set(6.5, 5.2, 7.2);
+          } else {
+            controls.target.set(-0.25, -0.25, -0.25);
+            camera.position.set(3.8, 3.1, 4.4);
+          }
+          controls.update();
+        });
+      });
+
+      // Vista explosiva
+      const explosionSlider = document.getElementById('explosion-slider');
+      const explosionValue = document.getElementById('explosion-value');
+      explosionSlider.addEventListener('input', e => {
+        const val = parseInt(e.target.value, 10);
+        explosionValue.textContent = `${val}%`;
+        updateExplosion(val);
+      });
+
+      // Checkboxes
+      document.getElementById('toggle-dodec').addEventListener('change', e => {
+        state.showDodec = e.target.checked;
+        applyVisualState();
+      });
+
+      document.getElementById('toggle-tetra').addEventListener('change', e => {
+        state.showTetra = e.target.checked;
+        applyVisualState();
+      });
+
+      document.getElementById('toggle-color-code').addEventListener('change', e => {
+        state.colorCode = e.target.checked;
+        applyVisualState();
+      });
+
+      document.getElementById('toggle-faces').addEventListener('change', e => {
+        state.showFaces = e.target.checked;
+        applyVisualState();
+      });
+
+      document.getElementById('toggle-box').addEventListener('change', e => {
+        state.showBox = e.target.checked;
+        applyVisualState();
+      });
+
+      // Auto-rotación
+      const autoRotateBtn = document.getElementById('auto-rotate-btn');
+      const rotateIndicator = document.getElementById('rotate-indicator');
+      autoRotateBtn.addEventListener('click', () => {
+        isAutoRotating = !isAutoRotating;
+        controls.autoRotate = isAutoRotating;
+        rotateIndicator.classList.toggle('bg-sky-400', isAutoRotating);
+        rotateIndicator.classList.toggle('bg-slate-600', !isAutoRotating);
+      });
+
+      // Centrar cámara
+      document.getElementById('reset-camera-btn').addEventListener('click', () => {
+        if (currentMode === 'extended') {
+          controls.target.set(0, 0, 0);
+          camera.position.set(6.5, 5.2, 7.2);
+        } else {
+          controls.target.set(-0.25, -0.25, -0.25);
+          camera.position.set(3.8, 3.1, 4.4);
+        }
+        controls.update();
+      });
+
+      // Redimensionamiento responsivo
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      initScene();
+      setupUI();
+      animate();
+    };
+  </script>
+</body>
+</html>
+```
